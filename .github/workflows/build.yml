@@ -152,7 +152,7 @@ jobs:
       - name: 3. Tai ma nguon ImmortalWrt Stable ${{ env.IM_VERSION }}
         run: |
           set -euo pipefail
-          git clone --depth 1 -b "${IM_TAG}" https://github.com/immortalwrt/immortalwrt.git immortalwrt
+          git clone -b "${IM_TAG}" https://github.com/immortalwrt/immortalwrt.git immortalwrt
           cd immortalwrt
           ./scripts/feeds update -a
           ./scripts/feeds install -a
