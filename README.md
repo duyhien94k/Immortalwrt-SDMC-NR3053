@@ -48,4 +48,4 @@ Tiếng Trung (zh-cn) đã được loại bỏ khỏi build.
 
 ---
 
-*Kiểm tra cập nhật tự động gần nhất: chưa có — ImmortalWrt 25.12.x*
+*Kiểm tra cập nhật tự động gần nhất: 2026-12-12 21:16:12 (UTC+7) — ImmortalWrt 25.12.2*
