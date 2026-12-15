@@ -27,18 +27,6 @@ Máy chạy firmware này tự trỏ tới kho kmod ở lần khởi động đ�
 
 Lưu ý: kmod cài từ kho chỉ dùng được với đúng phiên bản firmware đã build cùng lúc. Khi nâng cấp, nên nâng cả hệ thống, không cài lẻ kmod từ bản khác.
 
-## Gói phần mềm
-
-Image không kèm sẵn các gói sau, cài thủ công khi cần (`apk add ...`):
-
-- Tiếng Việt: `luci-i18n-base-vi`, `luci-i18n-firewall-vi`, `luci-i18n-package-manager-vi` (và `CONFIG_LUCI_LANG_vi` nếu build lại)
-- Chặn quảng cáo: `adblock`
-- Cân bằng Wi-Fi: `usteer`
-- DNS over HTTPS: `https-dns-proxy`, `luci-app-https-dns-proxy`
-- Thông tin Wi-Fi: `iwinfo`
-- WireGuard: `luci-proto-wireguard`, `wireguard-tools`, `kmod-wireguard`
-- Khác: `irqbalance`, `htop`, `curl`, `tcpdump`, `iperf3`, `bridger`, `kmod-tcp-bbr`
-
 Tiếng Trung (zh-cn) đã được loại bỏ khỏi build.
 
 ## Lưu ý
