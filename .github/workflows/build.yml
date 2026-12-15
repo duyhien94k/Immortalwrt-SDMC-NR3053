@@ -231,12 +231,6 @@ jobs:
           https://downloads.immortalwrt.org/releases/${IM_VERSION}/packages/aarch64_cortex-a53/telephony/packages.adb
           REPO_EOF
 
-          uci delete system.ntp.server
-          uci add_list system.ntp.server='162.159.200.1'
-          uci add_list system.ntp.server='216.239.35.0'
-          uci add_list system.ntp.server='0.openwrt.pool.ntp.org'
-          uci commit system
-
           # Toi uu giao dien LuCI
           uci set uhttpd.main.max_requests='100'
           uci set uhttpd.main.tcp_keepalive='1'
