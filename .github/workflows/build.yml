@@ -255,15 +255,19 @@ jobs:
           echo "Detected Kernel: ${KERNEL_VER}"
           echo "KERNEL_VER=${KERNEL_VER}" >> "$GITHUB_ENV"
 
-          # Banner cho SSH
+          # Banner SSH: bo cuc giong banner mac dinh cua OpenWrt/ImmortalWrt
           mkdir -p immortalwrt/files/etc
           cat << 'EOF' > immortalwrt/files/etc/banner
-           --------------------------------------------------
-            Viettel - SDMC NR3053
+            _______                     ________        __
+           |       |.-----.-----.-----.|  |  |  |.----.|  |_
+           |   -   ||  _  |  -__|     ||  |  |  ||   _||   _|
+           |_______||   __|_____|__|__||________||__|  |____|
+                    |__| W I R E L E S S   F R E E D O M
+           -----------------------------------------------------
           EOF
           cat << EOF >> immortalwrt/files/etc/banner
-             ImmortalWrt ${IM_VERSION} Stable | Kernel ${KERNEL_VER}
-           --------------------------------------------------
+           Viettel SDMC NR3053 | ImmortalWrt ${IM_VERSION} | Kernel ${KERNEL_VER}
+           -----------------------------------------------------
 
           EOF
 
@@ -274,6 +278,13 @@ jobs:
           mkdir -p .ccache
           echo "CONFIG_CCACHE=y" >> .config
           make defconfig
+
+          # Kiem tra lai sau defconfig: goi tieng Trung/CHN co the bi bat lai qua phu thuoc
+          if grep -E '^CONFIG_PACKAGE_default-settings-chn=y|zh-cn=y|^CONFIG_LUCI_LANG_zh_.*=y' .config; then
+            echo "::error::Van con goi tieng Trung/CHN sau defconfig:"
+            grep -E 'default-settings-chn|zh-cn=y|LUCI_LANG_zh_.*=y' .config
+            exit 1
+          fi
 
           # make defconfig im lang bo qua symbol sai ten -> kiem tra cac goi bat buoc
           for sym in CONFIG_TARGET_mediatek_filogic_DEVICE_sdmc_nr3053 CONFIG_PACKAGE_kmod-mt7915e CONFIG_ALL_KMODS; do
