@@ -190,6 +190,7 @@ jobs:
           define Device/sdmc_nr3053
             DEVICE_VENDOR := SDMC
             DEVICE_MODEL := NR3053
+            BOARD_NAME := viettel_nr3053
             DEVICE_DTS := mt7981b-sdmc-nr3053
             DEVICE_DTS_DIR := ../files-6.12/arch/arm64/boot/dts/mediatek
             SUPPORTED_DEVICES := viettel,nr3053 sdmc,nr3053
