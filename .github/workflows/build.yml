@@ -265,6 +265,51 @@ jobs:
 
           EOF
 
+      - name: 5b. Tao uci-defaults - MU-MIMO, beamforming, irqbalance, mui gio, tieng Viet
+        run: |
+          set -euo pipefail
+          mkdir -p immortalwrt/files/etc/uci-defaults
+          # Heredoc dau nhay don: bien $ trong script KHONG bi shell workflow mo rong
+          cat << 'DEFAULTS_EOF' > immortalwrt/files/etc/uci-defaults/zz-custom-defaults
+          #!/bin/sh
+          # Chay mot lan o lan khoi dong dau tiên
+
+          # Tao cau hinh wifi neu chua co
+          [ -f /etc/config/wireless ] || wifi config
+
+          # Bat MU-MIMO va beamforming cho tung radio (ten option theo mac80211.sh)
+          for dev in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+          	uci -q set wireless.$dev.su_beamformer='1'
+          	uci -q set wireless.$dev.su_beamformee='1'
+          	uci -q set wireless.$dev.mu_beamformer='1'
+          	uci -q set wireless.$dev.he_su_beamformer='1'
+          	uci -q set wireless.$dev.he_su_beamformee='1'
+          	uci -q set wireless.$dev.he_mu_beamformer='1'
+          done
+          uci -q commit wireless
+
+          # Bat irqbalance
+          if [ -x /etc/init.d/irqbalance ]; then
+          	/etc/init.d/irqbalance enable
+          	/etc/init.d/irqbalance restart
+          fi
+
+          # Mui gio Viet Nam (UTC+7)
+          uci -q set system.@system[0].zonename='Asia/Ho_Chi_Minh'
+          uci -q set system.@system[0].timezone='ICT-7'
+          uci -q commit system
+
+          # Ngon ngu mac dinh: tieng Viet
+          uci -q set luci.main.lang='vi'
+          uci -q commit luci
+
+          exit 0
+          DEFAULTS_EOF
+          chmod +x immortalwrt/files/etc/uci-defaults/zz-custom-defaults
+
+          echo "=== Kiem tra zz-custom-defaults ==="
+          cat immortalwrt/files/etc/uci-defaults/zz-custom-defaults
+
       - name: 6. Bat dau Bien dich (Dung CCache)
         run: |
           cp seed.config immortalwrt/.config
