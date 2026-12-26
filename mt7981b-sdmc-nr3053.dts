@@ -713,7 +713,7 @@
 			#address-cells = <0x01>;
 			#size-cells = <0x01>;
 			ranges = <0x00 0x00 0x11e10000 0x1700>;
-			status = "disabled";
+			status = "okay";
 			phandle = <0x45>;
 
 			usb-phy@0 {
