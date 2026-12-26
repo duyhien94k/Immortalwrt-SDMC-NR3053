@@ -4,9 +4,10 @@ Firmware **ImmortalWrt 25.12.x** (Linux Kernel `6.12`) tự động build hàng 
 
 ## Tính năng & cấu hình mặc định
 
-- **Giao diện & ngôn ngữ:** LuCI tiếng Việt mặc định (`vi`), đã loại bỏ hoàn toàn các gói tiếng Trung (`zh-cn`).
+- **Giao diện & ngôn ngữ:** LuCI đặt ngôn ngữ mặc định tự động (`auto`), đã loại bỏ các gói ngôn ngữ tiếng Trung (`zh-cn`) và tiếng Việt (`vi`).
 - **Hệ thống:** Múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, `UTC+7`), tự động bật `irqbalance` và tối ưu `uhttpd`.
 - **Wi-Fi 6 (MT7981 / MT7915):** Bật sẵn MU-MIMO và Beamforming (SU/MU, HE) ở lần khởi động đầu tiên.
+- **Hỗ trợ USB (máy đã mod):** Đã bật sẵn `usb-phy` trong DTS (không ảnh hưởng máy nguyên bản); máy có cổng USB chỉ cần cài thêm `kmod-usb3` và driver cần dùng từ kho APK.
 - **Tiện ích tích hợp sẵn:** `luci-app-filemanager`, `block-mount`, `htop`, `curl`, `tcpdump`, `iperf3`, `bridger`, `iwinfo`, `kmod-tcp-bbr`, cùng đầy đủ nhóm `kmod-crypto-*` phục vụ WireGuard / TLS.
 - **Kho gói lai (Hybrid APK Repo):** Tự động cấu hình `/etc/apk/repositories.d/distfeeds.list` ở lần khởi động đầu tiên — ưu tiên kho `kmod` riêng của repo (luôn khớp vermagic kernel) kết hợp kho gói chính thức của ImmortalWrt.
 

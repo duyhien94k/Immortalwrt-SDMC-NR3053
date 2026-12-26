@@ -265,7 +265,7 @@ jobs:
 
           EOF
 
-      - name: 5b. Tao uci-defaults - MU-MIMO, beamforming, irqbalance, mui gio, tieng Viet
+      - name: 5b. Tao uci-defaults - MU-MIMO, beamforming, irqbalance, mui gio
         run: |
           set -euo pipefail
           mkdir -p immortalwrt/files/etc/uci-defaults
@@ -299,8 +299,8 @@ jobs:
           uci -q set system.@system[0].timezone='ICT-7'
           uci -q commit system
 
-          # Ngon ngu mac dinh: tieng Viet
-          uci -q set luci.main.lang='vi'
+          # Ngon ngu mac dinh: tu dong
+          uci -q set luci.main.lang='auto'
           uci -q commit luci
 
           exit 0
