@@ -57,4 +57,4 @@ Tải firmware tương ứng tại mục **Releases**:
 
 ---
 
-*Kiểm tra cập nhật tự động gần nhất: 2026-12-21 15:38:44 (UTC+7) — ImmortalWrt 25.12.2*
+*Kiểm tra cập nhật tự động gần nhất: 2026-12-28 16:34:31 (UTC+7) — ImmortalWrt 25.12.2*
