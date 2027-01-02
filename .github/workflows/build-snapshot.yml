@@ -1,0 +1,273 @@
+name: Build ImmortalWrt NR3053 (Weekly SNAPSHOT)
+
+on:
+  schedule:
+    # Chay tu dong hang tuan vao Thu Hai luc 06:00 UTC (13:00 VN, cach 4h sau stable 02:00 UTC)
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Build lai ngay ca khi commit ImmortalWrt master khong doi'
+        type: boolean
+        default: false
+
+concurrency:
+  group: build-nr3053
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+  deployments: write
+
+jobs:
+  check:
+    name: Kiem tra commit SNAPSHOT moi
+    runs-on: ubuntu-22.04
+    outputs:
+      sha: ${{ steps.detect.outputs.sha }}
+      short_sha: ${{ steps.detect.outputs.short_sha }}
+      build_date: ${{ steps.detect.outputs.build_date }}
+      should_build: ${{ steps.detect.outputs.should_build }}
+    steps:
+      - name: Tim commit master moi nhat va kiem tra release
+        id: detect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE: ${{ github.event.inputs.force_rebuild }}
+        run: |
+          set -euo pipefail
+          SHA=$(git ls-remote https://github.com/immortalwrt/immortalwrt.git refs/heads/master | awk '{print $1}')
+          if [ -z "$SHA" ]; then
+            echo "::error::Khong lay duoc commit moi nhat tu nhanh master cua immortalwrt/immortalwrt"
+            exit 1
+          fi
+          SHORT_SHA=$(echo "$SHA" | cut -c1-7)
+          BUILD_DATE=$(date -u +%Y%m%d)
+          echo "Commit master moi nhat: $SHA ($SHORT_SHA)"
+
+          LAST_BODY=$(gh release view "snapshot-latest" --repo "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null || true)
+          if [ "$FORCE" = "true" ] || ! echo "$LAST_BODY" | grep -q "$SHORT_SHA"; then
+            SHOULD=true
+          else
+            SHOULD=false
+            echo "Release snapshot-latest da build tu commit $SHORT_SHA, bo qua."
+          fi
+
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "build_date=$BUILD_DATE" >> "$GITHUB_OUTPUT"
+          echo "should_build=$SHOULD" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ImmortalWrt SNAPSHOT (${{ needs.check.outputs.short_sha }})
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      IMMORTALWRT_SHA: ${{ needs.check.outputs.sha }}
+      SHORT_SHA: ${{ needs.check.outputs.short_sha }}
+      BUILD_DATE: ${{ needs.check.outputs.build_date }}
+      KMOD_REPO_FULL: ${{ github.repository }}
+      KMOD_PAGES_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+    steps:
+      - name: 1. Lay ma nguon repo nay
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: 2. Giai phong dia
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
+          df -h
+
+      - name: 3. Cai goi phu thuoc build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev \
+            file wget python3 libelf-dev
+
+      - name: 4. Tai ma nguon ImmortalWrt master (SNAPSHOT)
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch master https://github.com/immortalwrt/immortalwrt.git immortalwrt
+          echo "Commit thuc te: $(git -C immortalwrt rev-parse HEAD)"
+
+      - name: 4a. Cache cong cu host
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            immortalwrt/staging_dir/host
+            immortalwrt/staging_dir/hostpkg
+          key: immortalwrt-host-snapshot-${{ env.SHORT_SHA }}-${{ runner.os }}-v1
+          restore-keys: |
+            immortalwrt-host-snapshot-
+
+      - name: 4b. Cai feeds
+        run: |
+          set -euo pipefail
+          cd immortalwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: 5. Them DTS va dinh nghia thiet bi NR3053
+        run: |
+          set -euo pipefail
+          KVER=$(sed -n 's/^KERNEL_PATCHVER:=\(.*\)/\1/p' immortalwrt/target/linux/mediatek/Makefile | head -n 1)
+          KVER=${KVER:-6.12}
+          echo "KERNEL_PATCHVER=$KVER" >> "$GITHUB_ENV"
+          echo "Phat hien KERNEL_PATCHVER=$KVER"
+
+          mkdir -p "immortalwrt/target/linux/mediatek/files-${KVER}/arch/arm64/boot/dts/mediatek/"
+          cp mt7981b-sdmc-nr3053.dts "immortalwrt/target/linux/mediatek/files-${KVER}/arch/arm64/boot/dts/mediatek/"
+
+          cat << EOF >> immortalwrt/target/linux/mediatek/image/filogic.mk
+          define Device/sdmc_nr3053
+            DEVICE_VENDOR := SDMC
+            DEVICE_MODEL := NR3053
+            BOARD_NAME := viettel_nr3053
+            DEVICE_DTS := mt7981b-sdmc-nr3053
+            DEVICE_DTS_DIR := ../files-${KVER}/arch/arm64/boot/dts/mediatek
+            SUPPORTED_DEVICES := viettel,nr3053 sdmc,nr3053
+            UBINIZE_OPTS := -E 5
+            BLOCKSIZE := 128k
+            PAGESIZE := 2048
+            IMAGE_SIZE := 245760k
+            IMAGES += factory.bin
+            IMAGE/factory.bin := append-ubi | check-size
+            IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+            DEVICE_PACKAGES := kmod-mt7981-firmware mt7981-wo-firmware
+          endef
+          TARGET_DEVICES += sdmc_nr3053
+          EOF
+
+          BOARD_NET=immortalwrt/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+          sed -i '/mediatek_setup_interfaces()/,/^}/ s/\(case .*board.* in\)/\1\n\tviettel,nr3053|sdmc,nr3053)\n\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3" wan\n\t\t;;/' "${BOARD_NET}"
+          grep -q "viettel,nr3053" "${BOARD_NET}" || { echo "::error::Patch 02_network that bai"; exit 1; }
+
+          # First-boot: kho custom SNAPSHOT (khong trung target goc)
+          mkdir -p immortalwrt/files/etc/uci-defaults
+          cat << EOF > immortalwrt/files/etc/uci-defaults/zz-custom-repos
+          #!/bin/sh
+          rm -f /etc/apk/repositories.d/*.bak
+          cat << 'REPO_EOF' > /etc/apk/repositories.d/distfeeds.list
+          ${KMOD_PAGES_BASE_URL}/snapshots/targets/mediatek/filogic/packages/packages.adb
+          https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/base/packages.adb
+          https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/luci/packages.adb
+          https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/packages/packages.adb
+          https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/routing/packages.adb
+          https://downloads.immortalwrt.org/snapshots/packages/aarch64_cortex-a53/telephony/packages.adb
+          REPO_EOF
+          uci set uhttpd.main.max_requests='100'
+          uci set uhttpd.main.tcp_keepalive='1'
+          uci commit uhttpd
+          exit 0
+          EOF
+          chmod +x immortalwrt/files/etc/uci-defaults/zz-custom-repos
+
+          # MU-MIMO, Beamforming (wifi-device), irqbalance, mui gio VN
+          cat << 'WIFI_EOF' > immortalwrt/files/etc/uci-defaults/99-wifi-irq
+          #!/bin/sh
+          uci -q set system.@system[0].zonename='Asia/Ho_Chi_Minh'
+          uci -q set system.@system[0].timezone='ICT-7'
+          uci -q commit system
+          for dev in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+            uci -q set wireless.$dev.su_beamformer='1'
+            uci -q set wireless.$dev.su_beamformee='1'
+            uci -q set wireless.$dev.mu_beamformer='1'
+            uci -q set wireless.$dev.he_su_beamformer='1'
+            uci -q set wireless.$dev.he_su_beamformee='1'
+            uci -q set wireless.$dev.he_mu_beamformer='1'
+          done
+          uci -q commit wireless
+          uci -q set irqbalance.irqbalance.enabled='1'
+          uci -q commit irqbalance
+          /etc/init.d/irqbalance enable
+          exit 0
+          WIFI_EOF
+          chmod +x immortalwrt/files/etc/uci-defaults/99-wifi-irq
+
+      - name: 6. Nap cau hinh va tai goi
+        run: |
+          set -euo pipefail
+          cd immortalwrt
+          cp ../seed.config .config
+          make defconfig
+          grep -q "CONFIG_TARGET_mediatek_filogic_DEVICE_sdmc_nr3053=y" .config || {
+            echo "::error::Thieu CONFIG_TARGET_mediatek_filogic_DEVICE_sdmc_nr3053 trong .config"
+            exit 1
+          }
+          make download -j8
+
+      - name: 7. Bien dich
+        run: |
+          cd immortalwrt
+          make -j"$(nproc)" || make -j1 V=s
+
+      - name: 8. Publish Kmod APK Repo SNAPSHOT len nhanh packages
+        if: github.ref == 'refs/heads/main'
+        env:
+          GIT_PUSH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SRC_PKG_DIR="./immortalwrt/bin/targets/mediatek/filogic/packages"
+          test -f "${SRC_PKG_DIR}/packages.adb" || { echo "::error::packages.adb not found"; exit 1; }
+          REPO_URL="https://github.com/${KMOD_REPO_FULL}.git"
+          AUTH_B64=$(printf 'x-access-token:%s' "${GIT_PUSH_TOKEN}" | base64 -w0)
+          echo "::add-mask::${AUTH_B64}"
+          AUTH_HDR="AUTHORIZATION: basic ${AUTH_B64}"
+
+          SRC_ABS="$(realpath "${SRC_PKG_DIR}")"
+          KMOD_WORK_DIR="/tmp/kmod-pages"
+          rm -rf "${KMOD_WORK_DIR}"
+          if git ls-remote --exit-code --heads "${REPO_URL}" packages >/dev/null 2>&1; then
+            git -c "http.https://github.com/.extraheader=${AUTH_HDR}" clone --depth 1 --branch packages "${REPO_URL}" "${KMOD_WORK_DIR}"
+          else
+            mkdir -p "${KMOD_WORK_DIR}"
+          fi
+          cd "${KMOD_WORK_DIR}"
+          rm -rf .git
+          git init -q -b packages
+          touch .nojekyll
+          TARGET_DIR="snapshots/targets/mediatek/filogic/packages"
+          rm -rf "${TARGET_DIR}"
+          mkdir -p "${TARGET_DIR}"
+          cp -a "${SRC_ABS}/." "${TARGET_DIR}/"
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Deploy kmod repo for ImmortalWrt SNAPSHOT (${SHORT_SHA})"
+          git remote add origin "${REPO_URL}"
+          git -c "http.https://github.com/.extraheader=${AUTH_HDR}" push --force origin HEAD:refs/heads/packages
+
+      - name: 9. Tao checksum va cap nhat pre-release snapshot-latest
+        uses: softprops/action-gh-release@v3.0.6
+        with:
+          tag_name: snapshot-latest
+          name: ImmortalWrt SNAPSHOT (${{ env.BUILD_DATE }} - ${{ env.SHORT_SHA }}) - SDMC NR3053
+          prerelease: true
+          make_latest: false
+          body: |
+            ImmortalWrt SNAPSHOT (`master`), build tu dong tu commit `${{ env.SHORT_SHA }}` (`${{ env.IMMORTALWRT_SHA }}`).
+            Kho kmod APK: `${{ env.KMOD_PAGES_BASE_URL }}/snapshots/targets/mediatek/filogic/packages/packages.adb`
+          files: |
+            immortalwrt/bin/targets/mediatek/filogic/*sysupgrade.bin
+            immortalwrt/bin/targets/mediatek/filogic/*factory.bin
+            immortalwrt/bin/targets/mediatek/filogic/*initramfs-kernel.bin
+
+      - name: 10. Don dep run cu va deployment cu
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/build-snapshot.yml/runs?per_page=30" \
+            --jq '.workflow_runs | sort_by(.created_at) | reverse | .[2:] | .[].id' | while read -r id; do
+            [ -n "$id" ] && [ "$id" != "${GITHUB_RUN_ID}" ] && gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/runs/${id}" || true
+          done
+          gh api "repos/${GITHUB_REPOSITORY}/deployments?per_page=30" --jq '.[1:] | .[].id' | while read -r did; do
+            [ -n "$did" ] && gh api -X POST "repos/${GITHUB_REPOSITORY}/deployments/${did}/statuses" -f state=inactive >/dev/null 2>&1 || true
+            [ -n "$did" ] && gh api -X DELETE "repos/${GITHUB_REPOSITORY}/deployments/${did}" >/dev/null 2>&1 || true
+          done
