@@ -1,4 +1,4 @@
-name: Build ImmortalWrt NR3053 (Auto 25.12.x)
+name: Build ImmortalWrt NR3053 (Weekly Stable)
 
 env:
   IMMORTALWRT_BRANCH_PREFIX: "25.12"
